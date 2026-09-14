@@ -1,4 +1,4 @@
-# Bedah Lagu (IG/reels)
+# Bedah/Cover Lagu (IG/reels)
 
 Konten "bedah lagu": gabungan **video HP** (Dave, direkam sendiri) + **video
 piano** (rekaman piano terpisah — bisa video HP kedua atau screen-recording
