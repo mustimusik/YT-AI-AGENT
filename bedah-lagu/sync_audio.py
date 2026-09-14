@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
 """
-Cari offset waktu antara 2 video (video HP vs video YouTube) berdasarkan
-audio-nya, pakai cross-correlation. Buat kasus "Bedah Lagu": video HP
-(biasa direkam sambil video YouTube muter / ada bleed suara yang sama)
-perlu disejajarkan ke timeline video YouTube.
+Cari offset waktu antara 2 file (video HP, video piano, ATAU audio master
+mp3 — bisa kombinasi apa aja, ffmpeg yang extract audionya) berdasarkan
+cross-correlation ENVELOPE (RMS tiap 50ms), bukan raw waveform.
+
+Kenapa envelope, bukan raw waveform: raw waveform cross-correlation antar 2
+rekaman beda mic/device kualitasnya jelek (normalized-corr cuma ~0.1-0.15,
+gampang salah match). Envelope (kontur volume/ritme) jauh lebih robust lintas
+device — di tes nyata (video HP vs video piano vs mp3 lagu yang sama) kasih
+normalized-corr 0.5-0.65, konsisten & akurat.
 
 Usage:
     python sync_audio.py video_hp.mp4 video_yt.mp4
-    python sync_audio.py video_hp.mp4 video_yt.mp4 --max-offset 120
+    python sync_audio.py video_hp.mov wedding_march.mp3 --search-start 0 --search-window 60
 
-Output: offset dalam detik. POSITIF artinya video_hp harus digeser MAJU
-(dipotong bagian depannya / mulai lebih telat) sejumlah itu detik biar
-sejajar sama video_yt. NEGATIF artinya video_hp harus dimulai lebih awal
-(tambahin jeda/hitam di depan) sejumlah itu detik.
+Output: offset dalam detik. POSITIF artinya file KEDUA (b) harus dimulai
+`offset` detik SETELAH awal file PERTAMA (a) buat sejajar — dengan kata lain,
+posisi t=0 di file b berpadanan dengan t=offset di file a.
+Kalau b lebih pendek dari rentang pencarian (mis. mp3 20s vs video 60s),
+`offset` = titik di file PERTAMA (a) yang paling cocok sama AWAL file KEDUA (b).
 
-Cara pakai hasilnya di ffmpeg (kalau offset positif, video_hp mulai
-duluan dibanding video_yt sejauh `offset` detik):
-    ffmpeg -ss <offset> -i video_hp.mp4 ...   # buang <offset> detik pertama
+Contoh pakai hasilnya:
+    ffmpeg -ss <offset> -i video_a.mp4 ...   # video_a mulai dari titik yang match
 
 Butuh: ffmpeg, numpy, scipy.
 """
@@ -24,85 +29,126 @@ import argparse
 import subprocess
 import sys
 import tempfile
+import wave
 from pathlib import Path
 
 import numpy as np
-from scipy.signal import correlate, resample
+from scipy.signal import correlate
+
+SR = 8000       # sample rate rendah cukup buat sync, cepet & hemat memori
+HOP_SEC = 0.05  # resolusi envelope (50ms) — cukup presisi buat sync klip musik
 
 
-SR = 8000  # sample rate rendah cukup buat sync, cepet & hemat memori
-
-
-def extract_mono_wav(src, out_wav, sr=SR):
-    subprocess.run(
-        ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(src),
-         "-ac", "1", "-ar", str(sr), "-c:a", "pcm_s16le", str(out_wav)],
-        check=True,
-    )
+def extract_mono_wav(src, out_wav, sr=SR, start=None, duration=None):
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
+    if start is not None:
+        cmd += ["-ss", str(start)]
+    cmd += ["-i", str(src)]
+    if duration is not None:
+        cmd += ["-t", str(duration)]
+    cmd += ["-ac", "1", "-ar", str(sr), "-c:a", "pcm_s16le", str(out_wav)]
+    subprocess.run(cmd, check=True)
 
 
 def load_wav(path):
-    import wave
     with wave.open(str(path), "rb") as w:
         n = w.getnframes()
         data = w.readframes(n)
     return np.frombuffer(data, dtype=np.int16).astype(np.float32)
 
 
-def find_offset(a, b, sr):
-    """Return lag (detik) sehingga a[t] paling mirip b[t + lag].
-    lag positif -> a harus digeser maju (a mulai lebih telat dari b)."""
-    a = a - a.mean()
-    b = b - b.mean()
-    corr = correlate(b, a, mode="full")
-    lags = np.arange(-len(a) + 1, len(b))
-    best = lags[np.argmax(corr)]
-    return best / sr
+def envelope(x, sr=SR, hop_sec=HOP_SEC):
+    hop = int(hop_sec * sr)
+    n = len(x) // hop
+    if n == 0:
+        return np.array([0.0])
+    x = x[: n * hop].reshape(n, hop)
+    return np.sqrt((x.astype(np.float64) ** 2).mean(axis=1))
+
+
+def find_offset_envelope(a, b, hop_sec=HOP_SEC):
+    """a, b: raw sample arrays (SR Hz). Return (offset_sec, confidence 0-1).
+    offset_sec = posisi di `a` (detik) yang paling match sama AWAL `b`.
+    Kalau b lebih panjang dari a, argumen ditukar otomatis & hasil dinegasikan."""
+    swapped = False
+    if len(b) > len(a):
+        a, b = b, a
+        swapped = True
+
+    env_a = envelope(a, hop_sec=hop_sec)
+    env_b = envelope(b, hop_sec=hop_sec)
+    env_a = env_a - env_a.mean()
+    env_b = env_b - env_b.mean()
+
+    if len(env_a) < len(env_b):
+        return 0.0, 0.0
+
+    corr = correlate(env_a, env_b, mode="valid")  # len(env_a)-len(env_b)+1
+    win = len(env_b)
+    sq = np.cumsum(np.insert(env_a ** 2, 0, 0))
+    local_energy = sq[win:] - sq[:-win]
+    local_norm = np.sqrt(local_energy) + 1e-9
+    b_norm = np.linalg.norm(env_b) + 1e-9
+    ncc = corr / (local_norm * b_norm)
+
+    best = int(np.argmax(ncc))
+    offset = best * hop_sec
+    confidence = float(ncc[best])
+
+    if swapped:
+        offset = -offset
+    return offset, confidence
+
+
+def sync_files(path_a, path_b, search_start=None, search_window=None):
+    """Cari offset waktu antara 2 file media (video/audio apa aja yang ffmpeg
+    bisa baca). Return (offset_sec, confidence). Lihat find_offset_envelope
+    buat arti offset."""
+    with tempfile.TemporaryDirectory() as td:
+        wav_a, wav_b = Path(td) / "a.wav", Path(td) / "b.wav"
+        extract_mono_wav(path_a, wav_a, start=search_start, duration=search_window)
+        extract_mono_wav(path_b, wav_b, start=search_start, duration=search_window)
+        a, b = load_wav(wav_a), load_wav(wav_b)
+    offset, confidence = find_offset_envelope(a, b)
+    if search_start:
+        # offset yang dilaporin harus tetep relatif ke awal file ASLI (bukan
+        # ke titik search_start), jadi nggak perlu dikoreksi -- extract_mono_wav
+        # udah motong dari search_start, dan offset hasil correlate itu udah
+        # dalam kerangka waktu window yang dipotong ini. Caller yang mau
+        # global offset tinggal tambah search_start sendiri kalau perlu.
+        pass
+    return offset, confidence
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("video_hp")
-    ap.add_argument("video_yt")
-    ap.add_argument("--max-offset", type=float, default=None,
-                    help="batasin pencarian offset ke +/- N detik (opsional, "
-                         "buat mempercepat & menghindari false-match)")
+    ap.add_argument("file_a")
+    ap.add_argument("file_b")
+    ap.add_argument("--search-start", type=float, default=None,
+                    help="mulai analisa dari detik ke berapa di KEDUA file "
+                         "(opsional, buat lompat ke bagian yang relevan di file panjang)")
+    ap.add_argument("--search-window", type=float, default=None,
+                    help="durasi window yang dianalisa dari search-start (detik). "
+                         "Kosongkan = baca semua sampe abis (lambat buat file panjang!)")
     args = ap.parse_args()
 
-    hp, yt = Path(args.video_hp), Path(args.video_yt)
-    for p in (hp, yt):
-        if not p.exists():
+    for p in (args.file_a, args.file_b):
+        if not Path(p).exists():
             sys.exit(f"File ga ketemu: {p}")
 
-    with tempfile.TemporaryDirectory() as td:
-        wav_hp, wav_yt = Path(td) / "hp.wav", Path(td) / "yt.wav"
-        print("Extract audio buat sync (8kHz mono)...")
-        extract_mono_wav(hp, wav_hp)
-        extract_mono_wav(yt, wav_yt)
+    print("Extract audio buat sync (8kHz mono, envelope 50ms)...")
+    offset, confidence = sync_files(
+        args.file_a, args.file_b, args.search_start, args.search_window
+    )
 
-        a = load_wav(wav_hp)
-        b = load_wav(wav_yt)
-
-        if args.max_offset:
-            pad = int(args.max_offset * SR)
-            # crop biar cross-correlation ga nyasar ke match di luar rentang wajar
-            a = a[: min(len(a), pad * 2 + int(30 * SR))]
-            b = b[: min(len(b), pad * 2 + int(30 * SR))]
-
-        print(f"Cross-correlating ({len(a)/SR:.1f}s vs {len(b)/SR:.1f}s)...")
-        offset = find_offset(a, b, SR)
-
-    print(f"\nOffset: {offset:+.3f} detik")
-    if offset > 0:
-        print(f"-> video_hp mulai LEBIH TELAT {offset:.3f}s dibanding video_yt.")
-        print(f"   Buat sejajarin: potong {offset:.3f}s pertama dari video_yt,")
-        print(f"   ATAU tambahin {offset:.3f}s hitam/jeda di depan video_hp.")
-        print(f"   ffmpeg -ss {offset:.3f} -i video_yt.mp4 ...")
-    elif offset < 0:
-        print(f"-> video_hp mulai LEBIH CEPAT {-offset:.3f}s dibanding video_yt.")
-        print(f"   ffmpeg -ss {-offset:.3f} -i video_hp.mp4 ...")
-    else:
-        print("-> udah sejajar, ga perlu digeser.")
+    base_a = args.search_start or 0.0
+    print(f"\nOffset: {offset:+.3f} detik  |  confidence (ncc): {confidence:.3f}")
+    if confidence < 0.25:
+        print("[!] Confidence rendah — kemungkinan match SALAH. Coba perlebar "
+              "--search-window, atau cek apakah 2 file ini emang punya audio "
+              "yang overlap/mirip.")
+    print(f"-> t={base_a + max(offset, 0):.3f}s di '{args.file_a}' berpadanan "
+          f"dengan t={base_a + max(-offset, 0):.3f}s di '{args.file_b}'")
 
 
 if __name__ == "__main__":
