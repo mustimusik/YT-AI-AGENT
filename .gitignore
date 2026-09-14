@@ -17,8 +17,9 @@ ad-editor/output/
 ad-editor/_work/
 ad-editor/flare_check/
 
-# bedah-lagu/ — scratch working dir (staged source videos, wav, previews)
+# bedah-lagu/ — scratch working dirs (staged source videos, wav, previews)
 bedah-lagu/_work/
+bedah-lagu/_work*/
 *.mp4
 *.mov
 *.MOV

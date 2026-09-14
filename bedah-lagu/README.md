@@ -12,19 +12,33 @@ di bawah.
 
 ## Tools
 
-### `sync_audio.py` — cari offset waktu antar 2 file
+### `sync_audio.py` — cari offset waktu antar 2 file (ESTIMASI AWAL doang)
 ```powershell
 py -3 sync_audio.py video_hp.mov video_piano.mp4
 py -3 sync_audio.py video_hp.mov wedding_march.mp3 --search-start 3600 --search-window 150
 ```
 Kerja pake **cross-correlation envelope** (RMS tiap 50ms), bukan raw
-waveform — jauh lebih akurat lintas device/mic (tervalidasi: ncc 0.5-0.65
-buat kasus nyata, vs ~0.15 kalau pake raw waveform). Terima kombinasi apa
-aja: video-vs-video, video-vs-mp3, dll — ffmpeg yang extract audionya.
-`--search-start`/`--search-window` buat mempercepat pencarian di file yang
-panjang (jangan analisa semua kalau videonya 1 jam, potong ke rentang yang
-relevan dulu). Cek angka `confidence (ncc)` di output — di bawah ~0.25
-kemungkinan match salah, jangan dipercaya mentah-mentah.
+waveform — jauh lebih akurat lintas device/mic dibanding raw waveform (ncc
+~0.15). TAPI: cross-correlation bisa ketipu (match dengan confidence
+lumayan tapi ternyata SALAH — kejadian nyata di kasus "Jesus Loves Me": ncc
+0.58 tapi titik sync-nya meleset ~29 detik dari yang bener). **Pakai ini
+cuma buat estimasi kasar/awal**, terutama di video yang panjang buat
+mempersempit `--search-window`. Cek angka `confidence`: di bawah ~0.25
+jangan dipercaya sama sekali; di atas itu pun TETEP verifikasi pakai metode
+transkrip di bawah sebelum dipakai buat render final.
+
+### Verifikasi/koreksi sync — cocokin TRANSKRIP kata-per-kata (LEBIH RELIABLE)
+```powershell
+py -3 ../video-tools/transcribe.py video_hp.mov hp_transcript.json --model small --lang id
+py -3 ../video-tools/transcribe.py video_piano.mp4 piano_transcript.json --model small --lang id
+```
+Cari kalimat yang PERSIS sama muncul di kedua transkrip (mis. "aku coba
+main ya", "bagus sekali") — offset = selisih timestamp kalimat itu. Validasi
+silang pakai 2+ titik kalimat berbeda (offset dari keduanya harus konsisten,
+kasus nyata: 166.12 vs 166.11 — persis). **Ini metode yang PALING RELIABLE,
+pakai sebagai default**, terutama kalau video HP kemungkinan udah di-cut/
+di-trim dari rekaman aslinya (offset jadi TIDAK KONSTAN sepanjang video —
+lihat catatan di bawah).
 
 ### `separate_stems.py` — isolasi vocal+piano dari audio
 ```powershell
@@ -53,11 +67,16 @@ di mesin ini, ganti `FONT_PATH` di source kalau ada mesin lain yang punya).
    py -3 sync_audio.py video_hp.mov wedding_march.mp3
    py -3 sync_audio.py video_piano.mp4 wedding_march.mp3 --search-start 3600 --search-window 150
    ```
-   Confidence harus >0.4-an biar bisa dipercaya. Kalau video HP & video
-   piano adalah 2 rekaman kontinyu dari sesi yang sama (real-time bareng),
-   **offset di antara mereka KONSTAN** — jadi begitu tau titik sync buat
-   bagian performance, titik sync buat bagian HOOK (sebelum main piano
-   dimulai) tinggal digeser mundur sejumlah yang sama, ga perlu sync ulang.
+   Confidence harus >0.4-an biar bisa dipercaya, TAPI tetep verifikasi
+   pakai cocokin transkrip kalau ada kalimat yang bisa dijadiin patokan
+   (lihat section di atas). Kalau video HP & video piano adalah 2 rekaman
+   kontinyu dari sesi yang sama TANPA jeda, offset di antara mereka biasanya
+   konstan — tapi **JANGAN diasumsikan begitu aja**: kalau video HP itu
+   ternyata udah di-cut/di-trim duluan (skip bagian tertentu dari rekaman
+   aslinya), offset BISA MELONCAT drastis antar segmen (kasus nyata: hook
+   pertama offset +2.1s, hook kedua ternyata +166.1s — beda jauh karena ada
+   ~2.5 menit yang di-skip dari video HP). **Sync ULANG tiap segmen secara
+   independen**, jangan propagate offset dari segmen lain tanpa verifikasi.
 
 2. **Cari batas kalimat hook dari transkrip**, jangan tebak detik:
    ```powershell
@@ -98,19 +117,37 @@ di atas, udah divalidasi end-to-end):
 - Atas: video HP. Bawah: video piano (crop keyboard) + judul.
 - Judul **persisten dari awal sampe akhir video**.
 
-**3 tingkat** (Dave + piano + visual lagu — didesain, BELUM dieksekusi):
-- Atas: video HP.
-- Tengah: video piano (crop keyboard, sama teknik kayak 2-tier) + **judul
-  ditaruh di atas panel piano ini**.
+**3 tingkat** (Dave + piano + visual lagu — divalidasi end-to-end di kasus
+"Bedah Chord Jesus Loves Me"):
+- Atas: video HP, **crop TINGGI, turun sampe langsung nempel ke panel
+  piano** (nggak boleh ada margin/gap hitam kosong di antara HP dan piano).
+- Tengah: video piano, crop keyboard doang (SEKETAT tuts, teknik sama kayak
+  2-tier), **TANPA margin atas** (langsung mulai dari batas bawah panel HP).
 - Bawah: "visual lagu" — di-crop dari **region LAIN di frame video piano
-  yang SAMA** (bukan file terpisah). Contoh: kalau sumbernya screen-recording
-  sesi les yang punya beberapa sub-window (kayak kasus Wedding March), ambil
-  salah satu sub-window itu (mis. POV piano dari sudut lain / suasana
-  ruangan) sebagai crop terpisah.
+  yang SAMA** (bukan file terpisah, mis. sub-window POV lain di
+  screen-recording). Kalau sumbernya video player (YouTube dkk) yang
+  direkam via screen-share, **crop HARUS buang UI player-nya** (progress
+  bar, tombol play/pause, judul video di bawah) — cek batas persis di mana
+  video asli berhenti dan UI player mulai, jangan cuma crop area video
+  doang.
+- **Judul jadi OVERLAY yang nempel di bagian bawah panel HP** (nutupin
+  dikit bahu/dada orangnya — box merahnya opaque jadi nggak masalah),
+  BUKAN reserved black-space kosong di tier piano. Kalau direserve
+  terpisah, pas judul disembunyiin (di bagian yang nggak ada judulnya)
+  jadi ada gap hitam gede yang keliatan jelek.
+- **"Visual lagu" bisa MENGHILANG di tengah rekaman** (mis. user ganti
+  tab/window pas rekaman screen-share). Kalau itu terjadi sebelum durasi
+  klip abis: **FREEZE di frame terakhir yang bagus** (extract 1 frame PNG,
+  `-loop 1 -i freeze.png -t <sisa_durasi>`, concat sama potongan live-nya)
+  — JANGAN lanjut nampilin apa yang sebenernya ada di situ (biasanya jelek:
+  dialog UI, layar kosong, dll). Cara nemuin kapan persis ilangnya: sample
+  banyak titik waktu (`ffmpeg -ss T -frames:v 1`), ukur rata-rata warna
+  region kandidat (PIL crop + rata-rata pixel) buat nemuin transisinya.
 - **Sync**: panel tengah & bawah = 2 crop berbeda dari 1 video piano yang
   sama → otomatis sinkron satu sama lain, ga perlu `sync_audio.py` di
-  antara mereka. Cuma video HP yang tetep perlu dicari offset-nya ke video
-  piano.
+  antara mereka. Cuma video HP yang perlu dicari offset-nya ke video piano
+  — dan **WAJIB dicek ulang per-segmen** (lihat catatan offset-tidak-konstan
+  di section sync_audio.py di atas), pakai metode cocokin transkrip.
 - **Judul beda aturan dari 2-tier**: muncul cuma pas hook/intro, **HILANG
   begitu piano mulai dimainkan** (nyisa 3 panel video polos tanpa overlay).
   Bukan persisten kayak di 2-tier — timing judul emang beda per layout.

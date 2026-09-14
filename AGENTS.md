@@ -37,22 +37,34 @@ Detail lengkap + resep teknis ada di [bedah-lagu/README.md](bedah-lagu/README.md
    isolasi vocal+piano via `separate_stems.py`), dan opsional teks judul.
    Jika teks judul tidak diberikan, buat sendiri opsinya dan tunggu ACC
    sebelum digenerate — jangan asumsikan satu opsi langsung final.
-2. Selalu tanya dulu ke pengguna dua hal sebelum render: (a) layout **2
-   tingkat** (Dave + piano) atau **3 tingkat** (Dave + piano + visual lagu),
-   dan (b) untuk 3 tingkat, apakah teks judul sudah final atau masih contoh.
-3. Sinkronkan video HP ke video piano/audio master pakai
-   `bedah-lagu/sync_audio.py` (cross-correlation envelope, bukan raw
-   waveform). Jika confidence hasil sync di bawah ~0.25, jangan lanjut
-   render — perlebar window pencarian atau minta konfirmasi ke pengguna.
-   Untuk 3 tingkat, panel piano dan panel "visual lagu" berasal dari crop
-   berbeda pada video piano YANG SAMA sehingga otomatis sinkron satu sama
-   lain; hanya video HP yang perlu dicari offsetnya.
+2. Selalu tanya dulu ke pengguna DUA hal SEBELUM render (dan sebelum
+   generate teks judul apapun — jangan generate dulu baru bilang "ini masih
+   tebakan"): (a) layout **2 tingkat** (Dave + piano) atau **3 tingkat**
+   (Dave + piano + visual lagu), dan (b) teks judul final apa (jika belum
+   ada, tawarkan opsi dan tunggu jawaban sebelum generate overlay-nya).
+3. Sinkronkan video HP ke video piano/audio master. `bedah-lagu/
+   sync_audio.py` (cross-correlation envelope) cuma buat ESTIMASI AWAL —
+   metode yang RELIABLE adalah mencocokkan transkrip kata-per-kata dari
+   kedua video (`video-tools/transcribe.py` pada keduanya, cari kalimat
+   yang identik muncul di dua transkrip, offset = selisih timestamp-nya,
+   validasi silang pakai 2+ titik kalimat). Jangan percaya cross-correlation
+   mentah walau confidence-nya terlihat tinggi — bisa cocok ke sinyal yang
+   salah. **Jangan asumsikan offset konstan** sepanjang rekaman meski dari
+   sesi yang sama: video HP bisa jadi sudah di-cut/di-trim (skip sebagian
+   rekaman asli) sehingga offset melompat drastis antar segmen — sync ULANG
+   tiap segmen secara independen. Untuk 3 tingkat, panel piano dan panel
+   "visual lagu" berasal dari crop berbeda pada video piano YANG SAMA
+   sehingga otomatis sinkron satu sama lain; hanya video HP yang perlu
+   dicari offsetnya (per segmen).
 4. Cari batas kalimat hook dari transkrip (`video-tools/transcribe.py`),
    jangan menebak timestamp secara manual.
 5. Crop video piano seketat keyboard saja: buang UI/ikon/info di atas dan
    watermark/body piano di bawah. Verifikasi batas crop dengan mengekstrak
    frame dan memeriksa strip piksel di kandidat batas, jangan menebak dari
-   satu frame penuh.
+   satu frame penuh. Untuk panel "visual lagu" (3 tingkat) yang sumbernya
+   video player (YouTube dkk) direkam via screen-share: crop juga harus
+   membuang UI player (progress bar, tombol, judul video) — cek batas
+   persis, bukan cuma area video secara umum.
 6. Audio final segmen performance memakai audio master (mp3/stem), BUKAN
    audio asli video HP atau video piano. Audio hook (sebelum piano mulai
    dimainkan) memakai audio asli video HP. Samakan loudness (`video-tools/
@@ -63,9 +75,17 @@ Detail lengkap + resep teknis ada di [bedah-lagu/README.md](bedah-lagu/README.md
    durasi total saat vstack.
 8. Layout **2 tingkat**: judul persisten dari awal sampai akhir video,
    ditempatkan menempel di bawah panel Dave (bukan di tengah dengan margin
-   besar). Layout **3 tingkat**: judul ditaruh di atas panel piano (tingkat
-   tengah), tetapi HANYA muncul selama hook/intro — hilang begitu piano
-   mulai dimainkan, menyisakan tiga panel video tanpa overlay.
+   besar). Layout **3 tingkat**: panel HP di-crop TINGGI turun sampai
+   langsung nempel ke panel piano (tanpa margin/gap hitam kosong di
+   antaranya), dan judul jadi OVERLAY yang menempel di bagian bawah panel
+   HP (bukan reserved black-space terpisah di tier piano — itu bikin gap
+   hitam kelihatan pas judul disembunyikan). Judul HANYA muncul selama
+   hook/intro — hilang begitu piano mulai dimainkan, menyisakan tiga panel
+   video tanpa overlay. Jika panel "visual lagu" kehilangan kontennya di
+   tengah durasi (mis. tab/window diganti saat rekaman), freeze di frame
+   terakhir yang masih bagus untuk sisa durasi alih-alih menampilkan apa
+   yang sebenarnya ada di sana (biasanya tampilan buruk: dialog UI, layar
+   kosong).
 9. Gaya judul memakai `bedah-lagu/title_overlay.py` versi final: tiap baris
    teks punya highlight merah sendiri mengikuti lebar baris tersebut (bukan
    satu kotak besar), teks putih dengan stroke hitam dan shadow tipis.
