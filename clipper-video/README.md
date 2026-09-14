@@ -18,6 +18,9 @@ Untuk Clipper 2 Tingkat, tanyakan dulu apakah user punya foto/video penjawab. Ji
 5. Ajukan judul terlebih dahulu. Render hanya setelah judul dan script di-ACC; judul merah dengan teks putih tampil selama pertanyaan lalu hilang saat jawaban mulai.
 6. Render dengan subtitle kuning tebal per frasa, outline/shadow hitam, sekitar tengah frame, serta gradasi gelap tipis di atas dan bawah.
 7. Target durasi hasil vertikal adalah sekitar 60 detik. Padatkan pertanyaan dan jawaban panjang ke bagian paling penting, sambil tetap menjaga semua pokok pertanyaan terjawab.
+8. Sebelum menyerahkan hasil, tonton hasil render. Buang seluruh shot transisi, kamera yang belum settle, kursi/ruangan kosong, atau visual yang tidak menunjukkan pembicara.
+9. Pusatkan wajah dan tubuh pembicara pada crop. Pada panel atas format 2 Tingkat, video penjawab harus dimute, terlihat sepanjang shot, dan berada di tengah; pilih ulang aset jika tidak memenuhi ini.
+10. Cocokkan subtitle per frasa dengan audio asli sebelum render final. Jangan menggunakan subtitle dari ASR mentah bila kata atau konteksnya belum pasti.
 
 ## Draft tanpa script
 
