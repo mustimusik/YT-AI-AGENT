@@ -1,10 +1,11 @@
 # YT AI Agent
 
-Satu pintu masuk untuk tiga jenis edit video:
+Satu pintu masuk untuk empat jenis edit video:
 
 - **YOUTUBE CUT**: merapikan rekaman yang sudah ada.
 - **ADS VIDEO**: menghasilkan iklan dengan caption, zoom, B-roll, slide, dan CTA.
 - **CLIPPER VIDEO**: mengubah percakapan atau workshop menjadi klip vertikal yang utuh konteksnya, dengan subtitle dan framing rapi.
+- **BEDAH/COVER LAGU**: menggabungkan video HP dan video piano (opsional + visual lagu) jadi satu video sinkron dengan audio master, format 2 tingkat atau 3 tingkat.
 
 Jalankan ini terlebih dahulu. Program akan menanyakan jenis video yang ingin diproses:
 
@@ -12,7 +13,7 @@ Jalankan ini terlebih dahulu. Program akan menanyakan jenis video yang ingin dip
 py -3 run.py
 ```
 
-Untuk agent/chat yang memakai repositori ini, instruksi routing ada di `AGENTS.md`: agent wajib menanyakan pilihan YOUTUBE CUT, ADS VIDEO, atau CLIPPER VIDEO sebelum mulai mengedit.
+Untuk agent/chat yang memakai repositori ini, instruksi routing ada di `AGENTS.md`: agent wajib menanyakan pilihan YOUTUBE CUT, ADS VIDEO, CLIPPER VIDEO, atau BEDAH/COVER LAGU sebelum mulai mengedit.
 
 ## Pipeline Clipper Video
 
@@ -74,3 +75,7 @@ Deteksi dead air bekerja dari level audio. Seleksi filler, retake, dan interaksi
 ## Pipeline Ads
 
 Panduan lengkap, format naskah, manifest B-roll, dan aturan gaya ada di [ad-editor/README.md](ad-editor/README.md). Pipeline Ads membuat EDL terlebih dahulu agar kamu dapat meninjau caption, beat, B-roll, dan CTA sebelum video akhir dirender.
+
+## Pipeline Bedah/Cover Lagu
+
+Menggabungkan video HP (talking head) dengan video piano (rekaman piano terpisah, tidak harus dari YouTube) — opsional ditambah panel "visual lagu" — jadi satu video vertikal sinkron, dengan audio master (mp3 atau stem vocal+piano hasil isolasi) menggantikan audio asli. Dua format: **2 tingkat** (Dave + piano, judul persisten) dan **3 tingkat** (Dave + piano + visual lagu, judul hilang begitu piano mulai dimainkan). Panduan, tools sinkronisasi, dan resep lengkap ada di [bedah-lagu/README.md](bedah-lagu/README.md).

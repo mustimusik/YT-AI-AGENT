@@ -2,13 +2,14 @@
 
 Saat pengguna meminta proses video tetapi belum menyebut jenisnya, tanya terlebih dahulu:
 
-> Mau pilih **YOUTUBE CUT**, **ADS VIDEO**, atau **CLIPPER VIDEO**?
+> Mau pilih **YOUTUBE CUT**, **ADS VIDEO**, **CLIPPER VIDEO**, atau **BEDAH/COVER LAGU**?
 
 Setelah pengguna memilih, gunakan hanya alur yang sesuai:
 
 - **YOUTUBE CUT**: gunakan `video-tools/`. Tujuannya merapikan rekaman yang sudah ada dengan membuang dead air, filler, retake, dan menyamakan volume.
 - **ADS VIDEO**: gunakan `ad-editor/`. Tujuannya menghasilkan iklan dari talking-head, naskah, dan B-roll dengan caption, zoom, cutaway, slide, serta CTA.
 - **CLIPPER VIDEO**: gunakan `clipper-video/`. Tujuannya membuat klip vertikal utuh dari percakapan atau workshop: pilih satu konteks, buang dead air dan perpindahan kamera, lalu beri subtitle dan framing yang rapi.
+- **BEDAH/COVER LAGU**: gunakan `bedah-lagu/`. Tujuannya menggabungkan video HP (talking head) dengan video piano (dan opsional visual lagu) jadi satu video sinkron, dengan audio master (mp3 atau stem yang diisolasi) menggantikan audio asli.
 
 Jangan menjalankan beberapa alur pada satu video kecuali pengguna secara eksplisit meminta proses dua tahap. Tinjau file JSON cut/EDL/clipper plan sebelum render final bila tersedia.
 
@@ -26,3 +27,49 @@ Jangan menjalankan beberapa alur pada satu video kecuali pengguna secara eksplis
 10. Sebelum final, lakukan visual QA pada hasil render. Tolak dan pilih ulang clip yang berisi kursi, ruangan kosong, layar, perpindahan kamera, atau wajah pembicara tidak terlihat.
 11. Semua shot pembicara harus memakai crop yang menempatkan wajah dan tubuhnya di tengah frame. Untuk panel atas Clipper 2 Tingkat, gunakan video mute hanya bila penjawab terlihat sepanjang durasi; jangan memakai crop statis yang dapat membuat penjawab keluar frame.
 12. Subtitle harus dicocokkan dengan audio asli pada setiap phrase. Jangan memakai teks hasil ASR yang belum diverifikasi atau mengubah maksud ucapan. Jika transkrip belum cukup jelas, perbaiki transkrip sebelum render.
+
+## Aturan BEDAH/COVER LAGU
+
+Detail lengkap + resep teknis ada di [bedah-lagu/README.md](bedah-lagu/README.md).
+
+1. Bahan: video HP (talking head), video piano (rekaman piano terpisah —
+   tidak harus dari YouTube), audio master (mp3 lagu atau stem hasil
+   isolasi vocal+piano via `separate_stems.py`), dan opsional teks judul.
+   Jika teks judul tidak diberikan, buat sendiri opsinya dan tunggu ACC
+   sebelum digenerate — jangan asumsikan satu opsi langsung final.
+2. Selalu tanya dulu ke pengguna dua hal sebelum render: (a) layout **2
+   tingkat** (Dave + piano) atau **3 tingkat** (Dave + piano + visual lagu),
+   dan (b) untuk 3 tingkat, apakah teks judul sudah final atau masih contoh.
+3. Sinkronkan video HP ke video piano/audio master pakai
+   `bedah-lagu/sync_audio.py` (cross-correlation envelope, bukan raw
+   waveform). Jika confidence hasil sync di bawah ~0.25, jangan lanjut
+   render — perlebar window pencarian atau minta konfirmasi ke pengguna.
+   Untuk 3 tingkat, panel piano dan panel "visual lagu" berasal dari crop
+   berbeda pada video piano YANG SAMA sehingga otomatis sinkron satu sama
+   lain; hanya video HP yang perlu dicari offsetnya.
+4. Cari batas kalimat hook dari transkrip (`video-tools/transcribe.py`),
+   jangan menebak timestamp secara manual.
+5. Crop video piano seketat keyboard saja: buang UI/ikon/info di atas dan
+   watermark/body piano di bawah. Verifikasi batas crop dengan mengekstrak
+   frame dan memeriksa strip piksel di kandidat batas, jangan menebak dari
+   satu frame penuh.
+6. Audio final segmen performance memakai audio master (mp3/stem), BUKAN
+   audio asli video HP atau video piano. Audio hook (sebelum piano mulai
+   dimainkan) memakai audio asli video HP. Samakan loudness (`video-tools/
+   normalize_audio.py`) antara audio master dan audio hook supaya levelnya
+   konsisten — ukur dulu levelnya, jangan pakai target LUFS default mentah.
+7. Normalisasi frame rate semua sumber sebelum di-stack (`fps=30`) —
+   perbedaan frame rate antar sumber menyebabkan ffmpeg salah menghitung
+   durasi total saat vstack.
+8. Layout **2 tingkat**: judul persisten dari awal sampai akhir video,
+   ditempatkan menempel di bawah panel Dave (bukan di tengah dengan margin
+   besar). Layout **3 tingkat**: judul ditaruh di atas panel piano (tingkat
+   tengah), tetapi HANYA muncul selama hook/intro — hilang begitu piano
+   mulai dimainkan, menyisakan tiga panel video tanpa overlay.
+9. Gaya judul memakai `bedah-lagu/title_overlay.py` versi final: tiap baris
+   teks punya highlight merah sendiri mengikuti lebar baris tersebut (bukan
+   satu kotak besar), teks putih dengan stroke hitam dan shadow tipis.
+   Jangan kembali ke gaya kotak tunggal/glow tebal yang lebih lama.
+10. Baik 2 maupun 3 tingkat sudah 2-tier/3-tier sejak detik pertama video
+    (termasuk saat hook) — jangan membuat klip hook full-frame terpisah
+    lalu baru berubah jadi split-screen di tengah video.
