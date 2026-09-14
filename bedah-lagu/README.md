@@ -91,6 +91,30 @@ di mesin ini, ganti `FONT_PATH` di source kalau ada mesin lain yang punya).
    mp3 yang udah di-normalize) → concat → overlay judul (persisten dari
    awal sampe akhir, di tier bawah).
 
+## Varian layout: 2 tingkat vs 3 tingkat
+
+**2 tingkat** (Dave + piano only — lihat [Alur terverifikasi](#alur-terverifikasi-contoh-wedding-march)
+di atas, udah divalidasi end-to-end):
+- Atas: video HP. Bawah: video piano (crop keyboard) + judul.
+- Judul **persisten dari awal sampe akhir video**.
+
+**3 tingkat** (Dave + piano + visual lagu — didesain, BELUM dieksekusi):
+- Atas: video HP.
+- Tengah: video piano (crop keyboard, sama teknik kayak 2-tier) + **judul
+  ditaruh di atas panel piano ini**.
+- Bawah: "visual lagu" — di-crop dari **region LAIN di frame video piano
+  yang SAMA** (bukan file terpisah). Contoh: kalau sumbernya screen-recording
+  sesi les yang punya beberapa sub-window (kayak kasus Wedding March), ambil
+  salah satu sub-window itu (mis. POV piano dari sudut lain / suasana
+  ruangan) sebagai crop terpisah.
+- **Sync**: panel tengah & bawah = 2 crop berbeda dari 1 video piano yang
+  sama → otomatis sinkron satu sama lain, ga perlu `sync_audio.py` di
+  antara mereka. Cuma video HP yang tetep perlu dicari offset-nya ke video
+  piano.
+- **Judul beda aturan dari 2-tier**: muncul cuma pas hook/intro, **HILANG
+  begitu piano mulai dimainkan** (nyisa 3 panel video polos tanpa overlay).
+  Bukan persisten kayak di 2-tier — timing judul emang beda per layout.
+
 ## Keputusan yang udah di-ACC
 
 - Audio final performance = **murni vocal+piano** (mp3 / stem hasil isolasi).
