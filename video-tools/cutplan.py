@@ -235,6 +235,10 @@ def main():
                     help="retake cuma dilaporin, ga dipotong")
     ap.add_argument("--keep-fillers", action="store_true")
     ap.add_argument("--patterns", default="interaction_patterns.txt")
+    ap.add_argument("--content-kills",
+                    help="JSON list [{start,end,reason}] hasil review konten "
+                         "(manual/Claude baca transkrip) -- dibuang kayak "
+                         "retake/interaksi, dicetak alasannya biar ke-audit")
     ap.add_argument("--json-only", action="store_true")
     ap.add_argument("--normalize-volume", action="store_true",
                     help="samakan volume akhir ke target loudness")
@@ -287,7 +291,16 @@ def main():
     if not inter_kills:
         print("\n[interaksi] ga ada baris interaksi/QnA yang match pola.")
 
-    segments = subtract(segments, retake_kills + inter_kills)
+    # --- content kills: hasil review konten (Claude baca transkrip, sudah di-ACC)
+    content_kills = []
+    if args.content_kills:
+        items = json.load(open(args.content_kills, encoding="utf-8"))
+        print(f"\n[konten] {len(items)} potongan hasil review konten:")
+        for it in items:
+            print(f"  buang {it['start']:.1f}-{it['end']:.1f} — {it.get('reason', '(tanpa alasan)')}")
+            content_kills.append([it["start"], it["end"]])
+
+    segments = subtract(segments, retake_kills + inter_kills + content_kills)
     segments.sort()
     merged = []
     for s, e in segments:

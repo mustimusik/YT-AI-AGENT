@@ -6,7 +6,7 @@ Saat pengguna meminta proses video tetapi belum menyebut jenisnya, tanya terlebi
 
 Setelah pengguna memilih, gunakan hanya alur yang sesuai:
 
-- **YOUTUBE CUT**: gunakan `video-tools/`. Tujuannya merapikan rekaman yang sudah ada dengan membuang dead air, filler, retake, dan menyamakan volume.
+- **YOUTUBE CUT**: gunakan `video-tools/`. Tujuannya merapikan rekaman yang sudah ada dengan membuang dead air, filler, retake, dan menyamakan volume. Opsional: review konten (lihat section di bawah) untuk memangkas berdasarkan relevansi/pengulangan materi, bukan cuma mekanis.
 - **ADS VIDEO**: gunakan `ad-editor/`. Tujuannya menghasilkan iklan dari talking-head, naskah, dan B-roll dengan caption, zoom, cutaway, slide, serta CTA.
 - **CLIPPER VIDEO**: gunakan `clipper-video/`. Tujuannya membuat klip vertikal utuh dari percakapan atau workshop: pilih satu konteks, buang dead air dan perpindahan kamera, lalu beri subtitle dan framing yang rapi.
 - **BEDAH/COVER LAGU**: gunakan `bedah-lagu/`. Tujuannya menggabungkan video HP (talking head) dengan video piano (dan opsional visual lagu) jadi satu video sinkron, dengan audio master (mp3 atau stem yang diisolasi) menggantikan audio asli.
@@ -42,6 +42,31 @@ video/audio asli dari pengguna) — jangan pernah hapus sumber asli. Kalau
 ada file antara yang kemungkinan besar dipakai ulang (mis. `transcript.json`
 yang mahal di-generate ulang, atau `.cuts.json` buat referensi/re-render),
 tanyakan juga apakah mau disimpan sebelum ikut dihapus.
+
+## Aturan YOUTUBE CUT — review konten (opsional, di luar cutplan.py mekanis)
+
+`cutplan.py` cuma mekanis: dead air, filler, retake mirip-teks, pola
+interaksi/QnA. Dia TIDAK bisa menilai "penjelasan ini diulang", "topik ini
+bisa dipangkas", "bagian ini kepanjangan" — itu butuh pemahaman isi, bukan
+pattern matching, jadi harus dilakukan Claude membaca transkrip langsung,
+BUKAN ditambah sebagai aturan regex baru di `cutplan.py`.
+
+1. Tanya dulu ke pengguna kriteria pemangkasan yang diinginkan untuk video
+   itu (mis. "buang tangent lebih dari 30 detik", "singkat bagian yang
+   diulang", "fokus ke topik utama doang") — jangan mengasumsikan standar
+   sendiri tanpa arahan, tiap pengguna/video bisa beda kriteria.
+2. Baca `transcript.json` (teks penuh, bisa pakai `words[]` buat timestamp
+   presisi) dan susun daftar usulan: tiap item punya `start`, `end`, dan
+   `reason` singkat yang jelas (mis. "penjelasan sudah disebut di 2:10,
+   pengulangan"). Sajikan daftar ini ke pengguna dan TUNGGU ACC per-item
+   sebelum lanjut — jangan langsung render draft dari usulan sendiri.
+3. Setelah disetujui (edit daftar sesuai feedback bila ada), simpan sebagai
+   JSON `[{start, end, reason}, ...]` lalu render lewat
+   `cutplan.py ... --content-kills daftar.json` (digabung dengan hasil
+   mekanis dead-air/filler/retake seperti biasa).
+4. Proses ini per-video — tidak ada "pembelajaran gaya" otomatis dari
+   contoh editan lama; kriteria selalu datang dari instruksi pengguna saat
+   itu.
 
 ## Aturan CLIPPER VIDEO
 
