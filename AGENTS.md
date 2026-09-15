@@ -14,6 +14,22 @@ Setelah pengguna memilih, gunakan hanya alur yang sesuai:
 
 Jangan menjalankan beberapa alur pada satu video kecuali pengguna secara eksplisit meminta proses dua tahap. Tinjau file JSON cut/EDL/clipper plan sebelum render final bila tersedia.
 
+## Bersih-bersih file sampah setelah ACC (berlaku untuk SEMUA pipeline)
+
+Begitu pengguna sudah ACC hasil akhir suatu video (final export disetujui,
+tidak ada revisi lagi), tawarkan untuk menghapus file perantara/scratch dari
+proses itu — jangan hapus otomatis tanpa nanya, tapi juga jangan dibiarkan
+menumpuk tanpa ditawarkan. Yang dimaksud "sampah": tiap draft/revisi
+sebelum yang final (`draft_v1.mp4`, `hookA_titled3.mp4`, dst), potongan
+per-segmen sebelum di-concat (`a_top.mp4`, `bottom_raw.mp4`, dst), file
+`_tmp`/`_work`/`scratch` sementara, frame/PNG preview yang dipakai buat
+ngecek crop, dan file title/overlay versi lama yang sudah diganti. Yang
+DIPERTAHANKAN: file output final yang di-ACC, dan file sumber (source
+video/audio asli dari pengguna) — jangan pernah hapus sumber asli. Kalau
+ada file antara yang kemungkinan besar dipakai ulang (mis. `transcript.json`
+yang mahal di-generate ulang, atau `.cuts.json` buat referensi/re-render),
+tanyakan juga apakah mau disimpan sebelum ikut dihapus.
+
 ## Aturan CLIPPER VIDEO
 
 1. Bila pengguna memberi script yang sudah di-ACC, langsung ikuti script dan lanjutkan edit.
