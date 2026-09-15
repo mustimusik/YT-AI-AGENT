@@ -2,7 +2,7 @@
 
 Saat pengguna meminta proses video tetapi belum menyebut jenisnya, tanya terlebih dahulu:
 
-> Mau pilih **YOUTUBE CUT**, **ADS VIDEO**, **CLIPPER VIDEO**, atau **BEDAH/COVER LAGU**?
+> Mau pilih **YOUTUBE CUT**, **ADS VIDEO**, **CLIPPER VIDEO**, **BEDAH/COVER LAGU**, atau **TRANSCRIPTION ONLY**?
 
 Setelah pengguna memilih, gunakan hanya alur yang sesuai:
 
@@ -10,6 +10,7 @@ Setelah pengguna memilih, gunakan hanya alur yang sesuai:
 - **ADS VIDEO**: gunakan `ad-editor/`. Tujuannya menghasilkan iklan dari talking-head, naskah, dan B-roll dengan caption, zoom, cutaway, slide, serta CTA.
 - **CLIPPER VIDEO**: gunakan `clipper-video/`. Tujuannya membuat klip vertikal utuh dari percakapan atau workshop: pilih satu konteks, buang dead air dan perpindahan kamera, lalu beri subtitle dan framing yang rapi.
 - **BEDAH/COVER LAGU**: gunakan `bedah-lagu/`. Tujuannya menggabungkan video HP (talking head) dengan video piano (dan opsional visual lagu) jadi satu video sinkron, dengan audio master (mp3 atau stem yang diisolasi) menggantikan audio asli.
+- **TRANSCRIPTION ONLY**: gunakan `transcription/` (reuse `video-tools/transcribe.py`). Tujuannya cuma transkripsi video/audio jadi naskah/subtitle/teks polos, tanpa proses edit video apapun.
 
 Jangan menjalankan beberapa alur pada satu video kecuali pengguna secara eksplisit meminta proses dua tahap. Tinjau file JSON cut/EDL/clipper plan sebelum render final bila tersedia.
 
@@ -93,3 +94,22 @@ Detail lengkap + resep teknis ada di [bedah-lagu/README.md](bedah-lagu/README.md
 10. Baik 2 maupun 3 tingkat sudah 2-tier/3-tier sejak detik pertama video
     (termasuk saat hook) — jangan membuat klip hook full-frame terpisah
     lalu baru berubah jadi split-screen di tengah video.
+
+## Aturan TRANSCRIPTION ONLY
+
+Detail lengkap ada di [transcription/README.md](transcription/README.md).
+
+1. Transkrip pakai `video-tools/transcribe.py` (`--lang id` eksplisit,
+   jangan auto-detect). Pilih model sesuai kebutuhan akurasi vs kecepatan
+   (`small` cukup buat kebanyakan kasus, `large-v3`/`large-v3-turbo` kalau
+   butuh presisi lebih dan ada waktu).
+2. Tanya dulu ke pengguna format output yang dibutuhkan (`.srt` buat
+   subtitle, `.txt` per baris dengan timestamp, atau teks polos satu
+   paragraf) sebelum export — jangan asumsikan satu format kalau tidak
+   disebutkan, `transcription/export_transcript.py` bisa hasilkan
+   ketiganya sekaligus dalam satu run.
+3. Kalau hasil transkrip akan dipakai buat subtitle burn-in atau publikasi
+   resmi, ingatkan pengguna untuk proofread dulu — model kecil bisa salah
+   di istilah musik/asing atau nama yang tidak umum.
+4. Jangan lanjut ke proses edit video apapun di alur ini kecuali pengguna
+   secara eksplisit meminta pindah ke pipeline lain.
