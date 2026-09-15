@@ -13,6 +13,21 @@ Usage:
 
 Model: tiny / base / small / medium / large-v3 / large-v3-turbo (default small).
 Makin gede makin akurat tapi makin lambat. Model auto-download sekali, di-cache.
+
+CATATAN PENTING soal VAD (default OFF, pakai --vad buat nyalain lagi):
+VAD filter (Silero VAD, dari faster-whisper) kadang BUANG bagian awal video
+yang beneran ada speech-nya (bukan cuma silence) — kejadian nyata: 12 detik
+pertama kuliah ("Ya sabat malam teman-teman...") HILANG TOTAL dari transkrip
+pas VAD nyala, padahal audionya jelas ada suara (bukan hening). Efeknya
+fatal buat pipeline cut2 (cutplan.py): kata yang ilang dari transkrip
+dianggap "ga ada speech" = dibuang pas render, jadi awal kalimat/video
+kepotong tanpa jejak. Makanya VAD di-OFF-in by default di sini. Risikonya:
+tanpa VAD, Whisper kadang halusinasi teks berulang di jeda panjang/musik
+doang (mis. demo piano) -- tapi ini less-bad karena cutplan.py punya
+fallback silencedetect buat gap panjang, sedangkan speech yang di-drop VAD
+GA ADA fallback-nya sama sekali. Nyalain --vad cuma kalau ketemu kasus
+sebaliknya (halusinasi separah bikin cut salah, dan videonya emang ga ada
+speech-loss issue).
 """
 import argparse
 import json
@@ -39,6 +54,8 @@ def main():
     ap.add_argument("--lang", default="id")
     ap.add_argument("--compute-type", default="int8",
                     help="int8 (cepat, CPU) / int8_float16 / float32")
+    ap.add_argument("--vad", action="store_true",
+                    help="nyalain VAD filter (default OFF -- lihat catatan di bawah)")
     args = ap.parse_args()
 
     try:
@@ -63,7 +80,7 @@ def main():
         print("Transcribing (word timestamps)...")
         segments, info = model.transcribe(
             str(wav), language=args.lang, task="transcribe",
-            word_timestamps=True, vad_filter=True,
+            word_timestamps=True, vad_filter=args.vad,
         )
 
         out_segments = []

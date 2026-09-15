@@ -73,6 +73,8 @@ Sebelum merender, gunakan `--json-only` untuk meninjau daftar potongan. Pola int
 
 Deteksi dead air bekerja dari level audio. Seleksi filler, retake, dan interaksi bekerja dari transkrip word-level; tinjau file JSON terlebih dahulu untuk rekaman musik, dialog ramai, atau istilah yang sulit ditranskrip.
 
+**Penting:** `transcribe.py` mematikan VAD filter secara default. VAD (Silero VAD bawaan faster-whisper) pernah kedapatan membuang bagian speech asli di awal video (bukan cuma silence) — kasus nyata: 12 detik pertama sebuah kuliah hilang total dari transkrip, yang berujung bagian itu ikut kepotong oleh `cutplan.py` karena dianggap tidak ada speech. Nyalakan `--vad` cuma kalau video-nya sebaliknya kena masalah halusinasi teks di jeda panjang/musik.
+
 ## Pipeline Ads
 
 Panduan lengkap, format naskah, manifest B-roll, dan aturan gaya ada di [ad-editor/README.md](ad-editor/README.md). Pipeline Ads membuat EDL terlebih dahulu agar kamu dapat meninjau caption, beat, B-roll, dan CTA sebelum video akhir dirender.

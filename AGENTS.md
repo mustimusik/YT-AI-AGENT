@@ -14,6 +14,19 @@ Setelah pengguna memilih, gunakan hanya alur yang sesuai:
 
 Jangan menjalankan beberapa alur pada satu video kecuali pengguna secara eksplisit meminta proses dua tahap. Tinjau file JSON cut/EDL/clipper plan sebelum render final bila tersedia.
 
+## Catatan penting: `video-tools/transcribe.py` dan VAD
+
+VAD filter default OFF (bukan default library-nya) — pernah kejadian VAD
+buang speech ASLI di awal video (bukan cuma silence sungguhan), yang
+berujung bagian itu kepotong oleh `cutplan.py` karena dianggap tidak ada
+kata di situ. Efeknya: kalimat/awal video kepotong tanpa jejak, dan ini
+dipakai di 4 dari 5 pipeline (YOUTUBE CUT, CLIPPER VIDEO, BEDAH/COVER LAGU,
+TRANSCRIPTION ONLY) — jangan nyalain `--vad` kecuali ada bukti sebaliknya
+(halusinasi teks parah di jeda panjang/musik) untuk video spesifik itu.
+Kalau hasil cut2 kelihatan aneh di bagian awal kalimat/video (kata
+terpotong, awal ga jelas), curigai dulu ke sini: cek transcript.json-nya
+mulai dari kapan, bandingkan sama audio asli di titik itu.
+
 ## Bersih-bersih file sampah setelah ACC (berlaku untuk SEMUA pipeline)
 
 Begitu pengguna sudah ACC hasil akhir suatu video (final export disetujui,
