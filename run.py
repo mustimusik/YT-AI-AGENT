@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parent
 
 def ask(label, default=None):
     suffix = f" [{default}]" if default else ""
-    value = input(f"{label}{suffix}: ").strip()
+    # "Copy as path" di Windows membungkus path dengan tanda kutip
+    value = input(f"{label}{suffix}: ").strip().strip('"').strip()
     return value or default
 
 

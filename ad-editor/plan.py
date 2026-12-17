@@ -23,6 +23,8 @@ import anthropic
 
 from validate_edl import EDLValidationError, validate_edl
 
+ROOT = Path(__file__).resolve().parent
+
 EDL_SCHEMA_EXAMPLE = {
     "video_meta": {"width": 1080, "height": 1920, "fps": 30},
     "captions": [
@@ -89,7 +91,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--words", required=True)
     ap.add_argument("--broll", required=True, help="broll_manifest.json")
-    ap.add_argument("--style-bible", default="style_bible.md")
+    ap.add_argument("--style-bible", default=str(ROOT / "style_bible.md"))
     ap.add_argument("--out", default="edl.json")
     ap.add_argument("--model", default="claude-sonnet-5")
     args = ap.parse_args()

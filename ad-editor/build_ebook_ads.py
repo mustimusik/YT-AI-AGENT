@@ -18,6 +18,7 @@ Usage:
 import argparse
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 from align import align_script_to_whisper, tokenize
@@ -550,7 +551,7 @@ def build_one(hook_num: int):
 
     out_path = OUT_DIR / f"ebook_ad_hook{hook_num}.mp4"
     run([
-        "python3", str(ROOT / "render.py"),
+        sys.executable, str(ROOT / "render.py"),
         "--video", str(combined),
         "--edl", str(edl_path),
         "--out", str(out_path),

@@ -234,7 +234,7 @@ def main():
     ap.add_argument("--no-drop-retakes", action="store_true",
                     help="retake cuma dilaporin, ga dipotong")
     ap.add_argument("--keep-fillers", action="store_true")
-    ap.add_argument("--patterns", default="interaction_patterns.txt")
+    ap.add_argument("--patterns", default=str(Path(__file__).resolve().parent / "interaction_patterns.txt"))
     ap.add_argument("--content-kills",
                     help="JSON list [{start,end,reason}] hasil review konten "
                          "(manual/Claude baca transkrip) -- dibuang kayak "

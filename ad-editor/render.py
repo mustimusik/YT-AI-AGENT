@@ -31,6 +31,7 @@ from PIL import Image, ImageDraw, ImageFont
 from ffmpeg_util import resolve_ffmpeg
 from validate_edl import EDLValidationError, validate_edl
 
+ROOT = Path(__file__).resolve().parent
 CANVAS_W, CANVAS_H = 1080, 1920
 WARM_TINT_KELVIN = 4500  # ffmpeg colortemperature default is 6500 (neutral); lower = warmer
 FLARE_WIDTH = CANVAS_W * 2  # wide canvas the flare pans across during its beat
@@ -57,7 +58,29 @@ PIP_POSITIONS = {  # (x, y) of the card's top-left corner, pre-border
     "top-left": (PIP_MARGIN, 130),
     "bottom-right": (CANVAS_W - PIP_WIDTH - PIP_MARGIN, None),  # y computed per-card height
 }
-_PIP_LABEL_FONT_PATH = "/System/Library/Fonts/Supplemental/Arial Black.ttf"
+
+
+def ffmpeg_filter_value(value) -> str:
+    """Escape a value (path or text) for use UNQUOTED inside -filter_complex.
+
+    ffmpeg unescapes twice: once for the filtergraph, once for the filter's
+    own options. A raw Windows path breaks both ways: backslashes get eaten
+    and the drive colon (D:) reads as an option separator.
+    """
+    text = str(value)
+    for ch in "\\':":
+        text = text.replace(ch, "\\" + ch)
+    for ch in "\\'[],;":
+        text = text.replace(ch, "\\" + ch)
+    return text
+
+
+def resolve_asset(path: str) -> str:
+    """Find a b-roll/SFX file relative to the current folder, else relative to
+    ad-editor/ (where broll_manifest.json's "broll/..." paths live)."""
+    if not Path(path).exists() and (ROOT / path).exists():
+        return str(ROOT / path)
+    return path
 
 
 def wrap_text_to_width(text: str, font_path: str, font_size: int, max_width_px: int) -> list[str]:
@@ -164,20 +187,24 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 # default font — which quietly breaks the "huge central number" slide look.
 # These are real, commonly-present paths, checked in order.
 _FALLBACK_FONT_PATHS = [
+    "C:/Windows/Fonts/ariblk.ttf",  # Arial Black on Windows
+    "C:/Windows/Fonts/arialbd.ttf",
     "/System/Library/Fonts/Supplemental/Arial Black.ttf",
     "/System/Library/Fonts/Supplemental/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",  # common on Linux
 ]
 
 
-def _load_font(font_path: str, size: int) -> ImageFont.FreeTypeFont:
+def _resolve_font_path(font_path: str = None) -> str:
+    """First font path that PIL can actually open (see _FALLBACK_FONT_PATHS)."""
     candidates = [font_path] if font_path else []
     candidates += _FALLBACK_FONT_PATHS
     for path in candidates:
         if not path:
             continue
         try:
-            return ImageFont.truetype(path, size)
+            ImageFont.truetype(path, 12)
+            return path
         except OSError:
             continue
     raise RuntimeError(
@@ -187,6 +214,10 @@ def _load_font(font_path: str, size: int) -> ImageFont.FreeTypeFont:
         "would silently break the slide's 'huge central number' look, so "
         "this is a hard error instead."
     )
+
+
+def _load_font(font_path: str, size: int) -> ImageFont.FreeTypeFont:
+    return ImageFont.truetype(_resolve_font_path(font_path), size)
 
 
 def make_slide_png(beat: dict, out_path: str, font_path: str = None):
@@ -284,7 +315,7 @@ def main():
     ap.add_argument("--video", required=True)
     ap.add_argument("--edl", required=True)
     ap.add_argument("--out", default="output/final.mp4")
-    ap.add_argument("--font", default=None, help="Path to a .ttf for slide text (defaults to DejaVuSans-Bold)")
+    ap.add_argument("--font", default=None, help="Path to a .ttf for slide text and pip labels (defaults to Arial Black)")
     ap.add_argument("--broll", default=None,
                      help="broll_manifest.json, used only to double-check cutaway \"source\" "
                           "files exist in your manifest (optional but recommended)")
@@ -319,6 +350,10 @@ def main():
     fps = edl.get("video_meta", {}).get("fps", 30)
 
     beats = edl.get("beats", [])
+    for b in beats:
+        for key in ("source", "sfx"):
+            if b.get(key):
+                b[key] = resolve_asset(b[key])
     cutaways = [b for b in beats if b["type"] == "cutaway"]
     slides = [b for b in beats if b["type"] == "slide"]
     flashes = [b for b in beats if b["type"] == "flash"]
@@ -539,23 +574,27 @@ def main():
             # PIP_WIDTH's comment) don't have room for a wide one-liner.
             fontsize = 38
             max_line_w = card_w + 2 * PIP_BORDER + 40  # a little wider than the card is fine
-            lines = wrap_text_to_width(label.upper(), _PIP_LABEL_FONT_PATH, fontsize, max_line_w)
+            label_font = _resolve_font_path(args.font)
+            lines = wrap_text_to_width(label.upper(), label_font, fontsize, max_line_w)
             label_x = px + (card_w + 2 * PIP_BORDER) / 2
             label_top = py + card_h + 2 * PIP_BORDER + 16
             line_height = fontsize + 12
             for li, line in enumerate(lines):
-                escaped = line.replace("'", "\\'").replace(":", "\\:")
                 out_label2 = f"piplabel{i}_{li}"
                 line_y = label_top + li * line_height
                 filter_parts.append(
-                    f"[{cur}]drawtext=fontfile='{_PIP_LABEL_FONT_PATH}':text='{escaped}':"
+                    f"[{cur}]drawtext=fontfile={ffmpeg_filter_value(label_font)}:"
+                    f"text={ffmpeg_filter_value(line)}:expansion=none:"
                     f"fontsize={fontsize}:fontcolor=white:borderw=4:bordercolor=black:"
                     f"x={label_x}-text_w/2:y={line_y}:"
                     f"enable='between(t,{b['start']},{b['end']})'[{out_label2}]"
                 )
                 cur = out_label2
 
-    filter_parts.append(f"[{cur}]subtitles={ass_path}:fontsdir=fonts[vout]")
+    filter_parts.append(
+        f"[{cur}]subtitles={ffmpeg_filter_value(ass_path)}:"
+        f"fontsdir={ffmpeg_filter_value(ROOT / 'fonts')}[vout]"
+    )
 
     audio_out = "0:a"
     if sfx_beats:
